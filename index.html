@@ -1,0 +1,2545 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AR切西瓜：汉语大侠 - 第18课《我们爬上长城来了》</title>
+  <style>
+    :root {
+      --gold: #ffd166;
+      --red: #e63946;
+      --green: #2a9d8f;
+      --dark: #1d1e2c;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      touch-action: none;
+      background: radial-gradient(circle at center, #2b1d1d 0%, #111119 100%);
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      color: #fff;
+    }
+
+    /* 摄像头画面：镜像翻转 + 重度模糊隐藏脸部与背景 */
+    #webcam {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+      filter: blur(22px) brightness(0.68);
+      z-index: 1;
+      display: none;
+    }
+
+    /* 暗角遮罩 */
+    #stage-overlay {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, rgba(0,0,0,0.08) 40%, rgba(0,0,0,0.62) 100%);
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    /* 主画布（手部高清显示 + 西瓜 + 炸弹 + 刀光） */
+    #gameCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 3;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    /* 顶部 HUD */
+    #hud {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 12px 18px;
+      display: none;
+      justify-content: space-between;
+      align-items: flex-start;
+      z-index: 15;
+      pointer-events: none;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .hud-box {
+      background: rgba(20, 18, 28, 0.84);
+      backdrop-filter: blur(8px);
+      border: 2px solid rgba(255, 209, 102, 0.45);
+      border-radius: 16px;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+      pointer-events: auto;
+    }
+
+    .score-num {
+      font-size: 24px;
+      font-weight: 900;
+      color: var(--gold);
+    }
+
+    .combo-badge {
+      background: linear-gradient(135deg, #ff595e, #ff924c);
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 800;
+      display: none;
+      animation: pop 0.3s ease;
+    }
+
+    .ar-status-pill {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 99px;
+      background: rgba(0, 245, 212, 0.15);
+      border: 1px solid rgba(0, 245, 212, 0.5);
+      color: #00f5d4;
+      display: none;
+    }
+
+    .hearts {
+      font-size: 20px;
+      letter-spacing: 2px;
+    }
+
+    .hud-controls {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .icon-btn {
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.25);
+      color: #fff;
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .icon-btn:hover { background: rgba(255,255,255,0.25); }
+
+    /* 题目横幅 */
+    #question-banner {
+      position: fixed;
+      top: 74px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(92%, 820px);
+      background: linear-gradient(180deg, rgba(61, 35, 20, 0.94), rgba(38, 21, 12, 0.94));
+      border: 3px solid var(--gold);
+      border-radius: 18px;
+      padding: 11px 22px;
+      text-align: center;
+      z-index: 12;
+      display: none;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+      pointer-events: none;
+    }
+
+    .q-meta {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 5px;
+      font-size: 13px;
+      color: var(--gold);
+      font-weight: 700;
+      flex-wrap: wrap;
+    }
+
+    .q-tag {
+      background: rgba(255, 209, 102, 0.2);
+      border: 1px solid var(--gold);
+      padding: 2px 10px;
+      border-radius: 99px;
+    }
+
+    .q-text {
+      font-size: clamp(20px, 3vw, 27px);
+      font-weight: 800;
+      color: #fff8e7;
+      line-height: 1.35;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.6);
+    }
+
+    /* 错题解析提示 */
+    #feedback-toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(92%, 680px);
+      background: rgba(25, 25, 35, 0.95);
+      border: 2px solid #ff6b6b;
+      border-radius: 14px;
+      padding: 12px 20px;
+      text-align: center;
+      z-index: 18;
+      display: none;
+      box-shadow: 0 8px 25px rgba(0,0,0,0.6);
+      pointer-events: none;
+    }
+
+    /* 菜单与结算界面 */
+    .modal-screen {
+      position: fixed;
+      inset: 0;
+      background: rgba(12, 12, 20, 0.88);
+      backdrop-filter: blur(10px);
+      z-index: 30;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+      pointer-events: auto;
+      touch-action: auto;
+    }
+
+    .card {
+      background: linear-gradient(160deg, #272230, #1a1722);
+      border: 2px solid rgba(255, 209, 102, 0.55);
+      border-radius: 24px;
+      width: min(100%, 700px);
+      max-height: 92vh;
+      overflow-y: auto;
+      padding: 22px 24px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+      text-align: center;
+      touch-action: pan-y;
+    }
+
+    .title-main {
+      font-size: clamp(23px, 4.2vw, 34px);
+      font-weight: 900;
+      margin: 0 0 6px;
+      background: linear-gradient(90deg, #ffd166, #ff6b6b, #ffd166);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      color: #cfc6dc;
+      font-size: 13.5px;
+      margin-bottom: 14px;
+    }
+
+    .option-group {
+      text-align: left;
+      background: rgba(255,255,255,0.05);
+      border-radius: 14px;
+      padding: 11px 14px;
+      margin-bottom: 10px;
+    }
+
+    .option-label {
+      font-size: 12.5px;
+      color: var(--gold);
+      font-weight: 700;
+      margin-bottom: 7px;
+      display: block;
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .pill {
+      flex: 1 1 auto;
+      min-width: 110px;
+      padding: 8px 10px;
+      border-radius: 11px;
+      border: 1.5px solid rgba(255,255,255,0.2);
+      background: rgba(255,255,255,0.06);
+      color: #eee;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      transition: 0.2s;
+    }
+
+    .pill.active {
+      background: rgba(255, 209, 102, 0.22);
+      border-color: var(--gold);
+      color: var(--gold);
+      box-shadow: 0 0 12px rgba(255, 209, 102, 0.25);
+    }
+
+    .start-btn {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 15px;
+      background: linear-gradient(135deg, #e63946, #f77f00);
+      color: #fff;
+      font-size: 19px;
+      font-weight: 900;
+      cursor: pointer;
+      margin-top: 8px;
+      box-shadow: 0 8px 24px rgba(230, 57, 70, 0.45);
+      transition: transform 0.15s;
+    }
+    .start-btn:hover { transform: translateY(-2px); }
+    .start-btn:active { transform: scale(0.98); }
+
+    .copy-btn {
+      width: 100%;
+      padding: 13px;
+      border: 2px solid #00f5d4;
+      border-radius: 14px;
+      background: rgba(0, 245, 212, 0.16);
+      color: #00f5d4;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      margin-top: 10px;
+      transition: 0.2s;
+    }
+    .copy-btn:hover { background: rgba(0, 245, 212, 0.28); }
+
+    .secondary-btn {
+      width: 100%;
+      padding: 11px;
+      border: 1.5px solid rgba(255,255,255,0.3);
+      border-radius: 14px;
+      background: rgba(255,255,255,0.08);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+
+    .name-input {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1.5px solid rgba(255, 209, 102, 0.4);
+      background: rgba(0,0,0,0.35);
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+      margin-top: 4px;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .name-input:focus { border-color: var(--gold); }
+
+    /* 设置浮动面板 */
+    #ar-settings {
+      position: fixed;
+      top: 72px;
+      right: 18px;
+      background: rgba(22, 20, 30, 0.96);
+      border: 1.5px solid var(--gold);
+      border-radius: 14px;
+      padding: 14px 16px;
+      z-index: 25;
+      display: none;
+      width: 285px;
+      font-size: 13px;
+    }
+
+    .mistake-list {
+      text-align: left;
+      max-height: 190px;
+      overflow-y: auto;
+      background: rgba(0,0,0,0.3);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin: 10px 0;
+      font-size: 13px;
+    }
+
+    .mistake-item {
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      padding: 7px 0;
+    }
+    .mistake-item:last-child { border-bottom: none; }
+
+    @keyframes pop {
+      0% { transform: scale(0.7); }
+      60% { transform: scale(1.15); }
+      100% { transform: scale(1); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 摄像头画面（背景与脸部重度模糊）与舞台遮罩 -->
+  <video id="webcam" autoplay playsinline muted></video>
+  <div id="stage-overlay"></div>
+
+  <!-- 游戏主画布（手部高清显示 + 西瓜 + 炸弹 + 刀光） -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- 顶部 HUD -->
+  <div id="hud">
+    <div class="hud-box">
+      <div>
+        <div style="font-size:11px;color:#bbb;">得分 (满分100)</div>
+        <div class="score-num" id="scoreDisplay">0 / 100</div>
+      </div>
+      <div class="combo-badge" id="comboBadge">连击 x2!</div>
+      <div style="border-left:1px solid rgba(255,255,255,0.2);padding-left:12px;">
+        <div style="font-size:11px;color:#bbb;">题目进度</div>
+        <div style="font-size:16px;font-weight:800;" id="progressDisplay">1 / 20</div>
+      </div>
+      <div class="ar-status-pill" id="arStatusPill">🤖 加载手部AI...</div>
+    </div>
+
+    <div class="hud-box">
+      <div class="hearts" id="heartsDisplay">❤️❤️❤️</div>
+      <div class="hud-controls">
+        <button type="button" class="icon-btn" id="toggleCamBtn" title="开关摄像头">📷 AR: 开</button>
+        <button type="button" class="icon-btn" id="arConfigBtn" title="调节定格时长与挥手灵敏度">⚙️ 设置</button>
+        <button type="button" class="icon-btn" id="soundBtn" title="音效开关">🔊</button>
+        <button type="button" class="icon-btn" id="quitBtn" title="返回菜单">🏠</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 设置浮动面板 -->
+  <div id="ar-settings">
+    <div style="font-weight:700;color:var(--gold);margin-bottom:8px;">⚙️ 手势与定格设置</div>
+
+    <label style="display:block;margin-bottom:4px;">⏳ 空中定格时长: <span id="freezeVal" style="color:var(--gold);font-weight:700;">4 秒</span></label>
+    <input type="range" id="freezeSlider" min="1" max="9" value="4" style="width:100%;margin-bottom:10px;" />
+
+    <label style="display:block;margin-bottom:4px;">✋ 挥手灵敏度: <span id="sensVal" style="color:#00f5d4;font-weight:700;">标准</span></label>
+    <input type="range" id="sensSlider" min="1" max="5" value="3" style="width:100%;" />
+
+    <div style="font-size:11.5px;color:#bbb;margin-top:8px;line-height:1.55;">
+      • 西瓜飞到中央后会<b>完全静止定格</b>，不旋转不晃动，方便轻松读题。<br>
+      • 滑块拉到最右（9档）可开启<b>永久定格</b>（直到切中才消失）。<br>
+      • <b>护脸隐私</b>：脸部重度模糊，仅手部高清清晰，横切竖切都灵敏。
+    </div>
+  </div>
+
+  <!-- 题目横幅 -->
+  <div id="question-banner">
+    <div class="q-meta">
+      <span class="q-tag" id="qCategory">拼音练习</span>
+      <span id="qHint">请切开正确答案的西瓜！</span>
+    </div>
+    <div class="q-text" id="qText">加载中...</div>
+  </div>
+
+  <!-- 错题解析提示 -->
+  <div id="feedback-toast">
+    <div id="toastTitle" style="font-weight:800;color:#ff6b6b;margin-bottom:4px;"></div>
+    <div id="toastDesc" style="font-size:14px;color:#f1f1f1;"></div>
+  </div>
+
+  <!-- 开始菜单 -->
+  <div class="modal-screen" id="startScreen">
+    <div class="card">
+      <h1 class="title-main">🍉 AR切西瓜 · 汉语大侠</h1>
+      <div class="subtitle">
+        第18课《我们爬上长城来了》 · 60题全覆盖 · 最高纪录：<span id="highScoreText" style="color:var(--gold);font-weight:800;">0</span> / 100 分
+      </div>
+
+      <div class="option-group">
+        <span class="option-label">1. 选择挑战题库 (Tema · 共60题)</span>
+        <div class="pill-row" id="topicGroup">
+          <div class="pill active" data-val="all">🔥 全能大乱斗 (60题)</div>
+          <div class="pill" data-val="vocab">🔤 生词与汉字 (22题)</div>
+          <div class="pill" data-val="grammar">🧩 语法与句型 (20题)</div>
+          <div class="pill" data-val="culture">🏔️ 课文与文化 (18题)</div>
+        </div>
+      </div>
+
+      <div class="option-group">
+        <span class="option-label">2. 题量与空中定格节奏 (总分固定 100 分 · 西瓜飞上来后静止定格)</span>
+        <div class="pill-row" id="qCountGroup" style="margin-bottom:8px;">
+          <div class="pill" data-val="10">⚡ 10题快速局 (10分/题)</div>
+          <div class="pill active" data-val="20">📚 20题复习局 (5分/题)</div>
+        </div>
+        <div class="pill-row" id="speedGroup">
+          <div class="pill" data-val="slow">🐢 慢速（定格6秒）</div>
+          <div class="pill active" data-val="normal">🐇 标准（定格4秒）</div>
+          <div class="pill" data-val="fast">⚡ 快速（定格2.5秒）</div>
+          <div class="pill" data-val="freeze">🧊 永久定格（不掉落）</div>
+        </div>
+      </div>
+
+      <div class="option-group">
+        <span class="option-label">3. 💣 炸弹机关设置 (Bombas)</span>
+        <div class="pill-row" id="bombGroup">
+          <div class="pill active" data-val="deduct">💣 切到扣1心+10分</div>
+          <div class="pill" data-val="instant">💀 切到直接出局</div>
+          <div class="pill" data-val="off">🕊️ 关闭炸弹</div>
+        </div>
+      </div>
+
+      <div class="option-group">
+        <span class="option-label">4. 游玩模式 (Modo · 摄像头只清晰显示手部，脸部自动模糊)</span>
+        <div class="pill-row" id="arModeGroup">
+          <div class="pill active" data-val="ar">✋ 摄像头 AR（护脸模糊·手部高清）</div>
+          <div class="pill" data-val="mouse">🖱️ 纯舞台模式（鼠标/触屏横竖切）</div>
+        </div>
+      </div>
+
+      <button type="button" class="start-btn" id="startBtn">⚔️ 拔剑！开始切西瓜</button>
+      <div style="font-size:12px;color:#aaa;margin-top:8px;line-height:1.5;">
+        贴心设计：西瓜上升后会<b>平稳定格在空中</b>，不旋转不闪动，让你从容读题、看准再横竖劈开！
+      </div>
+    </div>
+  </div>
+
+  <!-- 结算界面 -->
+  <div class="modal-screen" id="endScreen" style="display:none;">
+    <div class="card">
+      <h1 class="title-main" id="endTitle">🎉 闯关成功！</h1>
+      <div class="subtitle" id="endSubtitle">你真是汉语大侠！</div>
+
+      <div style="display:grid;grid-template-columns:repeat(4, 1fr);gap:8px;background:rgba(255,255,255,0.06);padding:12px;border-radius:16px;margin-bottom:12px;">
+        <div>
+          <div style="font-size:11px;color:#bbb;">最终得分</div>
+          <div style="font-size:24px;font-weight:900;color:var(--gold);" id="finalScore">0/100</div>
+        </div>
+        <div>
+          <div style="font-size:11px;color:#bbb;">正确率</div>
+          <div style="font-size:24px;font-weight:900;color:#2ec4b6;" id="finalAcc">100%</div>
+        </div>
+        <div>
+          <div style="font-size:11px;color:#bbb;">最高连击</div>
+          <div style="font-size:24px;font-weight:900;color:#ff924c;" id="finalMaxCombo">0</div>
+        </div>
+        <div>
+          <div style="font-size:11px;color:#bbb;">误切炸弹</div>
+          <div style="font-size:24px;font-weight:900;color:#ff595e;" id="finalBombs">0</div>
+        </div>
+      </div>
+
+      <div style="text-align:left;margin-bottom:8px;">
+        <label style="font-size:12px;color:var(--gold);font-weight:700;">👤 填写姓名/昵称（复制战绩发给老师或同学）：</label>
+        <input type="text" id="playerNameInput" class="name-input" placeholder="例如：林娜 / Ana（可留空）" maxlength="24" />
+      </div>
+
+      <button type="button" class="copy-btn" id="copyResultBtn">📋 一键复制战绩</button>
+
+      <div id="mistakeContainer" style="display:none;">
+        <div style="text-align:left;font-size:13.5px;font-weight:700;color:#ff8585;margin-top:12px;">📖 本局错题复习本：</div>
+        <div class="mistake-list" id="mistakeList"></div>
+      </div>
+
+      <button type="button" class="start-btn" id="replayBtn">🔄 再战一局</button>
+      <button type="button" class="secondary-btn" id="backMenuBtn">🏠 返回主菜单</button>
+    </div>
+  </div>
+
+<script>
+(function() {
+  'use strict';
+
+  /**
+   * ==========================================
+   * 1. 安全读写本地最高分
+   * ==========================================
+   */
+  function getBestScore() {
+    try { return Number(localStorage.getItem('ar_fruit_ch18_best_100') || 0); } catch (e) { return 0; }
+  }
+  function saveBestScore(val) {
+    try { localStorage.setItem('ar_fruit_ch18_best_100', String(val)); } catch (e) {}
+  }
+
+  /**
+   * ==========================================
+   * 2. 第18课《我们爬上长城来了》60题全覆盖题库
+   * ==========================================
+   */
+  const QUESTION_BANK = [
+    // ================== 一、生词、拼音与汉字 (vocab: 22题) ==================
+    {
+      type: 'vocab',
+      tag: '🔤 拼音辨析',
+      q: '“放假”（tener vacaciones）的正确拼音是？',
+      options: ['fàngjià', 'fángjià', 'fàngjiǎ'],
+      answer: 0,
+      exp: '“放假”读作 fàngjià（“假”表示假期时读第四声 jià）。例：要放假了！'
+    },
+    {
+      type: 'vocab',
+      tag: '🔤 拼音辨析',
+      q: '“打算”（plan / planear）的拼音是？',
+      options: ['dǎsuàn', 'dàsuàn', 'dǎshuàn'],
+      answer: 0,
+      exp: '“打算”读作 dǎsuàn。例：要放假了，你们有什么打算？'
+    },
+    {
+      type: 'vocab',
+      tag: '🔤 拼音辨析',
+      q: '“旅游”（viajar）的正确拼音是？',
+      options: ['lǚyóu', 'lǔyóu', 'lǚyòu'],
+      answer: 0,
+      exp: '“旅游”读作 lǚyóu（l 与 ü 相拼，两点不能省）。'
+    },
+    {
+      type: 'vocab',
+      tag: '🔤 拼音辨析',
+      q: '“名不虚传”在课本中的标准拼音是？',
+      options: ['míngbùxūchuán', 'míngbùxūzhuán', 'mínbùxūchuán'],
+      answer: 0,
+      exp: '课本第193页：名不虚传 míngbùxūchuán（tener una reputación merecida）。'
+    },
+    {
+      type: 'vocab',
+      tag: '🔤 拼音辨析',
+      q: '“欣赏”（admirar; apreciar）怎么读？',
+      options: ['xīnshǎng', 'xīngshǎng', 'xīncháng'],
+      answer: 0,
+      exp: '“欣赏”读作 xīnshǎng（前鼻音 xīn + 翘舌后鼻音 shǎng）。例：欣赏南方的景色。'
+    },
+    {
+      type: 'vocab',
+      tag: '🔤 拼音辨析',
+      q: '“预订”（reservar）的正确拼音是？',
+      options: ['yùdìng', 'yúdìng', 'yùtìng'],
+      answer: 0,
+      exp: '“预订”读作 yùdìng。例：你们机票买好了吗？要早点儿预订。'
+    },
+    {
+      type: 'vocab',
+      tag: '🔤 拼音辨析',
+      q: '“阴天”（día nublado）的拼音是？',
+      options: ['yīntiān', 'yīngtiān', 'yìntiān'],
+      answer: 0,
+      exp: '“阴天”读作 yīntiān（前鼻音 yīn + 第一声 tiān）。'
+    },
+    {
+      type: 'vocab',
+      tag: '🔤 拼音辨析',
+      q: '“气温”（temperatura）的正确拼音是？',
+      options: ['qìwēn', 'qìwén', 'chìwēn'],
+      answer: 0,
+      exp: '“气温”读作 qìwēn。例：今天这儿的气温是零下10度。'
+    },
+    {
+      type: 'vocab',
+      tag: '🔤 拼音辨析',
+      q: '“继续”（continuar）的正确拼音是？',
+      options: ['jìxù', 'jìxū', 'qìxù'],
+      answer: 0,
+      exp: '“继续”读作 jìxù（都是第四声）。例：咱们站起来，继续爬吧。'
+    },
+    {
+      type: 'vocab',
+      tag: '🔤 拼音辨析',
+      q: '“终于”（por fin）的拼音是？',
+      options: ['zhōngyú', 'zōngyú', 'zhōngyǔ'],
+      answer: 0,
+      exp: '“终于”读作 zhōngyú。例：啊！我们终于爬上来了！'
+    },
+    {
+      type: 'vocab',
+      tag: '📖 词义连连看',
+      q: '“paisaje; vista” 用中文怎么说？',
+      options: ['景色', '文化', '北方'],
+      answer: 0,
+      exp: '景色 (jǐngsè)：paisaje; vista。例：泰山不但有优美的景色，而且有丰富的文化。'
+    },
+    {
+      type: 'vocab',
+      tag: '📖 词义连连看',
+      q: '“pueblo natal” 用中文怎么说？',
+      options: ['故乡', '南方', '山顶'],
+      answer: 0,
+      exp: '故乡 (gùxiāng)：pueblo natal。例：我们还想去孔子的故乡看看。'
+    },
+    {
+      type: 'vocab',
+      tag: '📖 词义连连看',
+      q: '“cima de la montaña” 用中文怎么说？',
+      options: ['山顶', '山洞', '下边'],
+      answer: 0,
+      exp: '山顶 (shāndǐng)：cima de la montaña。例：咱们也快要到山顶了。'
+    },
+    {
+      type: 'vocab',
+      tag: '📖 词义连连看',
+      q: '“tomar fotos” 用中文怎么说？',
+      options: ['拍照', '预订', '欣赏'],
+      answer: 0,
+      exp: '拍照 (pāizhào)：tomar fotos（拍一张照、拍照片）。'
+    },
+    {
+      type: 'vocab',
+      tag: '📖 词义连连看',
+      q: '“parece que” 用中文怎么说？',
+      options: ['看样子', '名不虚传', '正好'],
+      answer: 0,
+      exp: '看样子 (kàn yàngzi)：parece que。例：今天还是阴天，看样子要下雪了。'
+    },
+    {
+      type: 'vocab',
+      tag: '📖 词义连连看',
+      q: '“abundante” 是哪个词的意思？',
+      options: ['丰富', '优美', '危险'],
+      answer: 0,
+      exp: '丰富 (fēngfù)：abundante。例：泰山有丰富的文化。'
+    },
+    {
+      type: 'vocab',
+      tag: '📖 词义连连看',
+      q: '补充词语中，“晴天”（qíngtiān）的意思是？',
+      options: ['día soleado', 'día nublado', 'pronóstico del tiempo'],
+      answer: 0,
+      exp: '晴天 (qíngtiān)：día soleado；阴天是 día nublado；天气预报是 pronóstico del tiempo。'
+    },
+    {
+      type: 'vocab',
+      tag: '📖 词义连连看',
+      q: '补充词语“害怕”（hàipà）的意思是？',
+      options: ['asustarse', 'acostarse', 'ponerse de pie'],
+      answer: 0,
+      exp: '害怕 (hàipà)：asustarse。躺在地上是“躺”(tǎng)，站起来是“站”(zhàn)。'
+    },
+    {
+      type: 'vocab',
+      tag: '📖 词义连连看',
+      q: '“enseguida; inmediatamente” 用中文怎么说？',
+      options: ['马上', '终于', '正好'],
+      answer: 0,
+      exp: '马上 (mǎshàng)：enseguida。例：小张就马上躺下来。'
+    },
+    {
+      type: 'vocab',
+      tag: '✍️ 汉字与偏旁',
+      q: '下面哪个汉字的偏旁是“方字旁”（方）？',
+      options: ['旅', '拍', '奶'],
+      answer: 0,
+      exp: '课本第212页：方字旁（方）例字有“放、旅”；拍是白字边/提手旁，奶是乃字边/女字旁。'
+    },
+    {
+      type: 'vocab',
+      tag: '✍️ 汉字笔画',
+      q: '基本汉字“京”（jīng, capital）一共有几画？',
+      options: ['8画', '6画', '10画'],
+      answer: 0,
+      exp: '课本第212页：“京”共有 8 画（8 trazos）；“同”为6画，“丁”为2画。'
+    },
+    {
+      type: 'vocab',
+      tag: '✍️ 汉字结构',
+      q: '“爬”字（escalar）的部件组成和总笔画数是？',
+      options: ['爪+巴 · 8画', '走+己 · 10画', '爪+巴 · 6画'],
+      answer: 0,
+      exp: '课本第213页：爬 → 爪 + 巴，共 8 画（8 trazos）。'
+    },
+
+    // ================== 二、语法与句型 (grammar: 20题) ==================
+    {
+      type: 'grammar',
+      tag: '⚖️ 动作即将发生',
+      q: '表示“他们明天即将出发”，哪句话语法【正确】？',
+      options: ['他们明天就要走了', '他们明天快要走了', '他们要明天走了'],
+      answer: 0,
+      exp: '课本第201页注意①：“要……了”和“就要……了”前可以加时间词，但“快要……了”前不能加时间词！'
+    },
+    {
+      type: 'grammar',
+      tag: '🧩 句子问答',
+      q: 'A：“火车要开了吗？” 否定回答应该说？',
+      options: ['还没有呢', '不开了', '没要开'],
+      answer: 0,
+      exp: '课本第201页：“要……了吗？”的否定回答通常用“没有”或“还没有呢”。'
+    },
+    {
+      type: 'grammar',
+      tag: '🧩 连词成句',
+      q: '“下雨 / 要 / 了 / 快 / 看样子” 正确语序是？',
+      options: ['看样子快要下雨了', '看样子下雨快要了', '快看样子要下雨了'],
+      answer: 0,
+      exp: '课本第201页练习1：看样子快要下雨了（结构：快要 + V + 了）。'
+    },
+    {
+      type: 'grammar',
+      tag: '🧩 连词成句',
+      q: '“明天 / 要 / 他 / 回国 / 就 / 吗 / 了” 正确语序是？',
+      options: ['他明天就要回国了吗', '他明天快要回国了吗', '明天他要就回国了吗'],
+      answer: 0,
+      exp: '课本第201页练习1：他明天就要回国了吗？'
+    },
+    {
+      type: 'grammar',
+      tag: '🧩 复合趋向补语',
+      q: '“起”可以和“来”组成“起来”，但【不能】说？',
+      options: ['起去', '上去', '回去'],
+      answer: 0,
+      exp: '课本第202页表格：趋向动词“起”只能和“来”搭配（起来），没有“起去”！'
+    },
+    {
+      type: 'grammar',
+      tag: '⚖️ 趋向补语语序',
+      q: '带地点宾语“长城”时，哪句话语序【正确】？',
+      options: ['爬上长城来了', '爬上来长城了', '爬长城上来了'],
+      answer: 0,
+      exp: '课本第202页：当复合趋向补语后有处所宾语时，处所词必须放在“来/去”的前面！'
+    },
+    {
+      type: 'grammar',
+      tag: '🧩 复合趋向补语',
+      q: '（你在教室里）“老师走___教室___了。”',
+      options: ['进……来', '进……去', '出……来'],
+      answer: 0,
+      exp: '向着说话人所在的位置（教室里）移动，用“进……来”：老师走进教室来了。'
+    },
+    {
+      type: 'grammar',
+      tag: '🧩 复合趋向补语',
+      q: '（你在外地旅游）“我要多拍些照片发___家___。”',
+      options: ['回……去', '回……来', '过……来'],
+      answer: 0,
+      exp: '离开说话人当前位置寄回老家，用“回……去”：发回家去。'
+    },
+    {
+      type: 'grammar',
+      tag: '🧩 情景对话',
+      q: '（A在山顶，B在半山腰）A：“我已经到山顶了，你快___吧！”',
+      options: ['爬上来', '爬上去', '爬下来'],
+      answer: 0,
+      exp: '课本第203页练习2：A在山顶让B往自己这里爬，用“爬上来”。'
+    },
+    {
+      type: 'grammar',
+      tag: '⚖️ “不但…而且…”',
+      q: '两分句主语相同都是“泰山”，哪句语序【正确】？',
+      options: ['泰山不但有美景，而且有文化', '不但泰山有美景，而且有文化', '泰山有美景不但，而且有文化'],
+      answer: 0,
+      exp: '课本第204页：两分句主语相同时，主语放在“不但”前面。'
+    },
+    {
+      type: 'grammar',
+      tag: '⚖️ “不但…而且…”',
+      q: '两分句主语【不同】时，“不但”应该放在哪里？',
+      options: ['第一个主语前', '第一个主语后', '第二个主语后'],
+      answer: 0,
+      exp: '课本第204页：两分句主语不同时，“不但”和“而且”分别放在各自的主语前面。'
+    },
+    {
+      type: 'grammar',
+      tag: '⚖️ “不但…而且…”',
+      q: '用“不但……，而且……”连接“姐姐喜欢，弟弟也喜欢”，哪句正确？',
+      options: ['不但姐姐喜欢，而且弟弟也喜欢', '姐姐不但喜欢，而且弟弟也喜欢', '姐姐不但喜欢，弟弟而且也喜欢'],
+      answer: 0,
+      exp: '课本第204页练习：“姐姐”和“弟弟”主语不同，“不但”放在“姐姐”前面！'
+    },
+    {
+      type: 'grammar',
+      tag: '🧩 无标志被动句',
+      q: '下面哪句话是“无标志被动句”（受事作主语）？',
+      options: ['机票已经买好了', '我买好机票了', '我们去爬长城了'],
+      answer: 0,
+      exp: '课本第204–205页：“机票”是“买”的对象（受事），放在句首作主语，强调结果。'
+    },
+    {
+      type: 'grammar',
+      tag: '🧩 结果补语',
+      q: '“这个汉字你写___了，再检查一下吧。”',
+      options: ['错', '完', '好'],
+      answer: 0,
+      exp: '课本第205页练习2：这个汉字写错了。'
+    },
+    {
+      type: 'grammar',
+      tag: '🧩 句子搭配',
+      q: '下面哪个无标志被动句搭配合理？',
+      options: ['衣服洗干净了', '手机忘干净了', '水看坏了'],
+      answer: 0,
+      exp: '课本第205页练习2：衣服洗干净了；手机忘在家里了；水喝完了；电视看坏了。'
+    },
+    {
+      type: 'grammar',
+      tag: '🧩 “V + 好”结构',
+      q: '用“V + 好”表示动作已经完成，哪句话语序正确？',
+      options: ['饭早就做好了', '饭做好早了', '早就好做饭了'],
+      answer: 0,
+      exp: '课本第195页：饭早就做好了（“好”作结果补语紧跟在动词“做”后）。'
+    },
+    {
+      type: 'grammar',
+      tag: '🧩 副词“先…再…”',
+      q: '表示动作的先后顺序，哪句话表达正确？',
+      options: ['我们先喝点儿水，再往上爬', '我们再喝点儿水，先往上爬', '我们先再喝点儿水往上爬'],
+      answer: 0,
+      exp: '课本第196页：先……，再……（先做第一件事，再做第二件事）。'
+    },
+    {
+      type: 'grammar',
+      tag: '⚖️ 词语辨析',
+      q: '关于“帮忙”和“帮助”的用法，哪句是【正确】的？',
+      options: ['我来给你帮忙', '我来帮忙你', '我来帮忙一下你'],
+      answer: 0,
+      exp: '课本第199页注释④：“帮忙”是动宾结构，后面不能直接带宾语，需用“给……帮忙”或改用“帮助我/你”。'
+    },
+    {
+      type: 'grammar',
+      tag: '🧩 句型连接',
+      q: '“陈老师休息好了，___饭也吃了，水也喝了。”',
+      options: ['而且', '但是', '虽然'],
+      answer: 0,
+      exp: '课本第197页：休息好了，而且饭也吃了，水也喝了（“也……，也……”表并列）。'
+    },
+    {
+      type: 'grammar',
+      tag: '🌡️ 温度表达',
+      q: '天气预报显示气温为“−10°C”，用中文怎么说？',
+      options: ['零下10度', '零上10度', '零下负10度'],
+      answer: 0,
+      exp: '课本第199页注释③：0度以下用“零下”（língxià），0度以上用“零上”（língshàng）。'
+    },
+
+    // ================== 三、课文内容与文化常识 (culture: 18题) ==================
+    {
+      type: 'culture',
+      tag: '🏔️ 课文(一)',
+      q: '课文(一)中，王小云放假打算先去哪儿？',
+      options: ['泰山', '海南', '长城'],
+      answer: 0,
+      exp: '王小云说：“我打算先去泰山，再回家看我爸爸妈妈。”'
+    },
+    {
+      type: 'culture',
+      tag: '🏔️ 课文(一)',
+      q: '陈老师说哪座山既有优美景色又有丰富文化，是“中国第一山”？',
+      options: ['泰山', '香山', '黄山'],
+      answer: 0,
+      exp: '泰山位于山东省，是五岳之首（东岳），被称为“中国第一山”。'
+    },
+    {
+      type: 'culture',
+      tag: '🌴 课文(一)',
+      q: '林娜和宋华约好放假一起去哪儿旅游？',
+      options: ['海南', '广州', '西安'],
+      answer: 0,
+      exp: '林娜想趁放假去海南，正好宋华也要去，大为也想跟她们一起去。'
+    },
+    {
+      type: 'culture',
+      tag: '📜 课文(一)',
+      q: '力波和小云游完泰山后，还想去谁的故乡看看？',
+      options: ['孔子', '曹雪芹', '孟子'],
+      answer: 0,
+      exp: '课本第192页：游完泰山，他们还想去孔子的故乡（山东曲阜）看看。'
+    },
+    {
+      type: 'culture',
+      tag: '🧱 课文(一)',
+      q: '是谁建议大家在放假以前去游一次长城的？',
+      options: ['大为', '力波', '陈老师'],
+      answer: 0,
+      exp: '王小云说：“大为还建议放假以前咱们去游一次长城。”陈老师也很愿意一起去。'
+    },
+    {
+      type: 'culture',
+      tag: '🧱 课文(二)',
+      q: '大家一起爬长城时，谁爬得很快、先爬上去了？',
+      options: ['力波和大为', '林娜和小云', '陈老师和宋华'],
+      answer: 0,
+      exp: '课文(二)：力波和大为爬得很快，已经先上去了。'
+    },
+    {
+      type: 'culture',
+      tag: '🐉 课文(二)',
+      q: '站在长城上，林娜觉得长城好像是山上的什么？',
+      options: ['一条龙', '一座桥', '一只熊猫'],
+      answer: 0,
+      exp: '林娜说：“下边都是山，长城好像是山上的一条龙。”（龙在中国文化中象征吉祥、力量与皇权）'
+    },
+    {
+      type: 'culture',
+      tag: '🚂 课文(二)',
+      q: '在长城上，林娜和王小云看见火车从哪里开出来了？',
+      options: ['山洞里', '树林里', '山顶上'],
+      answer: 0,
+      exp: '林娜：“你们看，火车从山洞里开出来了。”王小云提醒她快拍照！'
+    },
+    {
+      type: 'culture',
+      tag: '❄️ 课文(二)',
+      q: '陈老师和同学们爬长城那天是什么季节和天气？',
+      options: ['冬天·阴天', '春天·晴天', '夏天·下雨'],
+      answer: 0,
+      exp: '王小云说：“现在是冬天，今天还是阴天，看样子要下雪了。”'
+    },
+    {
+      type: 'culture',
+      tag: '🌡️ 课文(二)',
+      q: '课文(二)中，陈老师说广州当天的气温是多少度？',
+      options: ['零上20度', '零下10度', '零上30度'],
+      answer: 0,
+      exp: '陈老师说：“今天这儿（北京长城）的气温是零下10度……广州今天是零上20度。”'
+    },
+    {
+      type: 'culture',
+      tag: '📖 阅读理解 I',
+      q: '阅读中提到，现在北京的气温比广州低多少度？',
+      options: ['30度', '10度', '20度'],
+      answer: 0,
+      exp: '课本第209页阅读I：零上20度与零下10度相差 30 度（北京的气温比广州低30度）。'
+    },
+    {
+      type: 'culture',
+      tag: '🧱 课文(二)',
+      q: '丁力波走下来问大家“需要帮忙吗”，王小云怎么回答？',
+      options: ['不用，自己能爬', '好啊，快帮我', '太累了，不爬了'],
+      answer: 0,
+      exp: '王小云说：“不用。你别跑过来了，我们自己能爬上去。”'
+    },
+    {
+      type: 'culture',
+      tag: '🐻 阅读理解 II',
+      q: '《大黑熊跟你说什么了》中，大黑熊走过来时小王做了什么？',
+      options: ['爬上大树', '躺在地上', '跑下山去'],
+      answer: 0,
+      exp: '课本第210页：旁边有大树，小王很快就爬上树去了。'
+    },
+    {
+      type: 'culture',
+      tag: '🐻 阅读理解 II',
+      q: '遇到大黑熊时，小张不会爬树，为什么马上躺下来？',
+      options: ['听说熊不吃死人', '他太累想休息', '他摔倒站不起来'],
+      answer: 0,
+      exp: '课本第210页：他听奶奶说过，熊不吃死人，所以马上躺下来装死。'
+    },
+    {
+      type: 'culture',
+      tag: '🐻 阅读理解 II',
+      q: '故事最后，小张说大黑熊告诉了他什么道理？',
+      options: ['危险时才知真朋友', '爬树才是最安全的', '不要和别人去爬山'],
+      answer: 0,
+      exp: '小张说：“大黑熊刚才跟我说：‘年轻人，我告诉你，危险的时候，就能知道谁是你的真朋友！’”'
+    },
+    {
+      type: 'culture',
+      tag: '🇨🇳 文化知识',
+      q: '中国陆地面积约960多万平方公里，居世界第几位？',
+      options: ['第三位', '第一位', '第二位'],
+      answer: 0,
+      exp: '课本第214页文化知识：中国面积居世界第三位，仅次于俄罗斯和加拿大。'
+    },
+    {
+      type: 'culture',
+      tag: '🇨🇳 文化知识',
+      q: '中国的地形高低和人口分布特点是？',
+      options: ['西高东低·东密西疏', '东高西低·西密东疏', '全国地势一样平'],
+      answer: 0,
+      exp: '课本第214页：中国地势西高东低；东部气候温和、平原多，人口更密集、经济更发达。'
+    },
+    {
+      type: 'culture',
+      tag: '📜 趣味谚语',
+      q: '谚语“人心齐，泰山移”主要表达什么意思？',
+      options: ['团结起来力量大', '大家一起去爬泰山', '只要走路不怕远'],
+      answer: 0,
+      exp: '课本第215页：人心齐，泰山移（Uniendo nuestras fuerzas, moveremos montañas）。'
+    }
+  ];
+
+  /**
+   * ==========================================
+   * 3. Web Audio API 音效引擎
+   * ==========================================
+   */
+  class SoundFX {
+    constructor() {
+      this.ctx = null;
+      this.enabled = true;
+    }
+    init() {
+      try {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      } catch (e) {}
+    }
+    playSwipe() {
+      if (!this.enabled || !this.ctx) return;
+      try {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(540, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(160, this.ctx.currentTime + 0.11);
+        gain.gain.setValueAtTime(0.08, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.11);
+        osc.connect(gain); gain.connect(this.ctx.destination);
+        osc.start(); osc.stop(this.ctx.currentTime + 0.11);
+      } catch (e) {}
+    }
+    playCorrect(combo = 1) {
+      if (!this.enabled || !this.ctx) return;
+      try {
+        const now = this.ctx.currentTime;
+        const base = 440 + Math.min(combo, 6) * 55;
+        [base, base * 1.25, base * 1.5].forEach((freq, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.045);
+          gain.gain.setValueAtTime(0.16, now + idx * 0.045);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.045 + 0.22);
+          osc.connect(gain); gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.045);
+          osc.stop(now + idx * 0.045 + 0.22);
+        });
+      } catch (e) {}
+    }
+    playWrong() {
+      if (!this.enabled || !this.ctx) return;
+      try {
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(190, now);
+        osc.frequency.linearRampToValueAtTime(95, now + 0.35);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        osc.connect(gain); gain.connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + 0.35);
+      } catch (e) {}
+    }
+    playExplosion() {
+      if (!this.enabled || !this.ctx) return;
+      try {
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const oscGain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(28, now + 0.55);
+        oscGain.gain.setValueAtTime(0.32, now);
+        oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+        osc.connect(oscGain); oscGain.connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + 0.55);
+
+        const bufferSize = this.ctx.sampleRate * 0.45;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.28));
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        const noiseGain = this.ctx.createGain();
+        noiseGain.gain.setValueAtTime(0.28, now);
+        noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        noise.connect(noiseGain); noiseGain.connect(this.ctx.destination);
+        noise.start(now);
+      } catch (e) {}
+    }
+    playThrow() {
+      if (!this.enabled || !this.ctx) return;
+      try {
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(180, now);
+        osc.frequency.exponentialRampToValueAtTime(360, now + 0.14);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.connect(gain); gain.connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + 0.14);
+      } catch (e) {}
+    }
+  }
+  const sfx = new SoundFX();
+
+  /**
+   * ==========================================
+   * 4. 全局状态与画布
+   * ==========================================
+   */
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const video = document.getElementById('webcam');
+
+  let W = window.innerWidth;
+  let H = window.innerHeight;
+  function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const config = {
+    topic: 'all',
+    qCount: 20,
+    speed: 'normal',
+    freezeSeconds: 4.0,
+    bombMode: 'deduct',
+    useAR: true,
+    sensitivity: 3
+  };
+
+  const state = {
+    running: false,
+    score: 0,
+    combo: 0,
+    maxCombo: 0,
+    lives: 3,
+    bombHits: 0,
+    correctCount: 0,
+    totalAnswered: 0,
+    questions: [],
+    qIndex: 0,
+    currentQ: null,
+    mistakes: [],
+    phase: 'IDLE',
+    phaseTimer: 0,
+    melons: [],
+    bombs: [],
+    halves: [],
+    slashFlashes: [],
+    particles: [],
+    floatTexts: [],
+    mouseTrail: [],
+    handTrails: [[], []],
+    handPrev: [null, null],
+    detectedHands: [],
+    camStream: null,
+    isPointerDown: false,
+    lastPointer: null,
+    lastSwipeSound: 0,
+    shakeTimer: 0,
+    lastFrameTime: 0,
+    lastHintText: ''
+  };
+
+  let mpHands = null;
+  let mpReady = false;
+  let mpBusy = false;
+  let mpBaseUrl = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915';
+  let scriptLoadPromise = null;
+
+  /**
+   * ==========================================
+   * 5. 菜单与设置事件绑定
+   * ==========================================
+   */
+  function syncFreezeSliderUI() {
+    const slider = document.getElementById('freezeSlider');
+    const label = document.getElementById('freezeVal');
+    if (config.freezeSeconds === Infinity) {
+      slider.value = 9;
+      label.textContent = '永久定格';
+    } else {
+      slider.value = Math.min(8, Math.max(1, Math.round(config.freezeSeconds)));
+      label.textContent = `${config.freezeSeconds} 秒`;
+    }
+  }
+
+  function setupPills(groupId, key, onChange) {
+    const group = document.getElementById(groupId);
+    group.querySelectorAll('.pill').forEach(p => {
+      p.addEventListener('click', () => {
+        group.querySelectorAll('.pill').forEach(x => x.classList.remove('active'));
+        p.classList.add('active');
+        if (onChange) onChange(p.dataset.val);
+        else config[key] = p.dataset.val;
+      });
+    });
+  }
+  setupPills('topicGroup', 'topic');
+  setupPills('qCountGroup', 'qCount', v => { config.qCount = Number(v); });
+  setupPills('speedGroup', 'speed', v => {
+    config.speed = v;
+    const map = { slow: 6.0, normal: 4.0, fast: 2.5, freeze: Infinity };
+    config.freezeSeconds = map[v] ?? 4.0;
+    syncFreezeSliderUI();
+  });
+  setupPills('bombGroup', 'bombMode');
+  setupPills('arModeGroup', 'useAR', v => { config.useAR = (v === 'ar'); });
+
+  syncFreezeSliderUI();
+  document.getElementById('highScoreText').textContent = getBestScore();
+
+  document.getElementById('freezeSlider').addEventListener('input', (e) => {
+    const val = Number(e.target.value);
+    if (val >= 9) {
+      config.freezeSeconds = Infinity;
+      document.getElementById('freezeVal').textContent = '永久定格';
+    } else {
+      config.freezeSeconds = val;
+      document.getElementById('freezeVal').textContent = `${val} 秒`;
+    }
+    state.melons.forEach(m => { m.freezeRemaining = config.freezeSeconds; });
+    state.bombs.forEach(b => { b.freezeRemaining = config.freezeSeconds; });
+  });
+
+  document.getElementById('sensSlider').addEventListener('input', (e) => {
+    config.sensitivity = Number(e.target.value);
+    const labels = ['', '需快速大力挥手', '较快挥手', '标准', '轻挥即可', '极灵敏'];
+    document.getElementById('sensVal').textContent = labels[config.sensitivity];
+  });
+
+  document.getElementById('arConfigBtn').addEventListener('click', () => {
+    const panel = document.getElementById('ar-settings');
+    panel.style.display = panel.style.display === 'block' ? 'none' : 'block';
+  });
+
+  document.getElementById('soundBtn').addEventListener('click', (e) => {
+    sfx.enabled = !sfx.enabled;
+    e.target.textContent = sfx.enabled ? '🔊' : '🔇';
+  });
+
+  document.getElementById('toggleCamBtn').addEventListener('click', async () => {
+    if (state.camStream) stopCamera();
+    else await startCamera();
+  });
+
+  document.getElementById('quitBtn').addEventListener('click', () => endGame(true));
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  document.getElementById('replayBtn').addEventListener('click', startGame);
+  document.getElementById('backMenuBtn').addEventListener('click', () => {
+    document.getElementById('endScreen').style.display = 'none';
+    document.getElementById('startScreen').style.display = 'flex';
+    stopCamera();
+  });
+  document.getElementById('copyResultBtn').addEventListener('click', copyBattleReport);
+
+  /**
+   * ==========================================
+   * 6. 复制战绩功能
+   * ==========================================
+   */
+  function buildBattleReport() {
+    const name = (document.getElementById('playerNameInput').value || '').trim();
+    const topicNames = {
+      all: '全能大乱斗',
+      vocab: '生词与汉字',
+      grammar: '语法与句型',
+      culture: '课文与文化'
+    };
+    const acc = state.totalAnswered > 0 ? Math.round((state.correctCount / state.totalAnswered) * 100) : 0;
+
+    let lines = [
+      '🍉【AR切西瓜 · 汉语大侠】第18课《我们爬上长城来了》战绩',
+      name ? `👤 侠客：${name}` : null,
+      `📚 挑战题库：${topicNames[config.topic]} (${state.questions.length}题)`,
+      `🏆 最终得分：${state.score} / 100 分`,
+      `✅ 答对题数：${state.correctCount} / ${state.questions.length} (${acc}%)`,
+      `🔥 最高连击：${state.maxCombo} 连击`,
+      config.bombMode !== 'off' ? `💣 误切炸弹：${state.bombHits} 次` : null
+    ].filter(Boolean);
+
+    if (state.mistakes.length > 0) {
+      lines.push('');
+      lines.push('📖 本局待复习错题：');
+      state.mistakes.slice(0, 5).forEach((m, i) => {
+        lines.push(`${i + 1}. ${m.q} -> 正解：【${m.correct}】`);
+      });
+      if (state.mistakes.length > 5) {
+        lines.push(`（另有 ${state.mistakes.length - 5} 道错题请在游戏错题本查看）`);
+      }
+    } else if (state.lives > 0 && state.correctCount === state.questions.length) {
+      lines.push('🌟 全对无失误！完美通关！');
+    }
+
+    return lines.join('\n');
+  }
+
+  async function copyBattleReport() {
+    const text = buildBattleReport();
+    const btn = document.getElementById('copyResultBtn');
+    let ok = false;
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
+    }
+    if (!ok) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch (e) {}
+    }
+
+    if (ok) {
+      btn.textContent = '✅ 战绩已复制！快发给老师或同学吧';
+      setTimeout(() => { btn.textContent = '📋 一键复制战绩'; }, 2600);
+    } else {
+      window.prompt('浏览器限制自动复制，请手动全选复制战绩：', text);
+    }
+  }
+
+  /**
+   * ==========================================
+   * 7. 动态加载手部 AI（护脸模糊 + 手部高清）
+   * ==========================================
+   */
+  function setARStatus(text, isError = false) {
+    const pill = document.getElementById('arStatusPill');
+    if (!state.camStream) {
+      pill.style.display = 'none';
+      return;
+    }
+    pill.style.display = 'inline-block';
+    pill.textContent = text;
+    if (isError) {
+      pill.style.color = '#ff8585';
+      pill.style.borderColor = '#ff8585';
+      pill.style.background = 'rgba(255, 89, 94, 0.18)';
+    } else {
+      pill.style.color = '#00f5d4';
+      pill.style.borderColor = 'rgba(0, 245, 212, 0.5)';
+      pill.style.background = 'rgba(0, 245, 212, 0.15)';
+    }
+  }
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.async = true;
+      s.crossOrigin = 'anonymous';
+      s.onload = () => resolve(true);
+      s.onerror = () => reject(new Error('Load failed: ' + src));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function ensureHandsLoaded() {
+    if (typeof window.Hands !== 'undefined') return true;
+    if (scriptLoadPromise) return scriptLoadPromise;
+
+    scriptLoadPromise = (async () => {
+      try {
+        mpBaseUrl = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915';
+        await loadScript(`${mpBaseUrl}/hands.js`);
+        return true;
+      } catch (e1) {
+        try {
+          mpBaseUrl = 'https://unpkg.com/@mediapipe/hands@0.4.1646424915';
+          await loadScript(`${mpBaseUrl}/hands.js`);
+          return true;
+        } catch (e2) {
+          return false;
+        }
+      }
+    })();
+    return scriptLoadPromise;
+  }
+
+  async function initMediaPipeHands() {
+    if (mpHands) return;
+    setARStatus('🤖 正在加载手部AI模型...');
+    const ok = await ensureHandsLoaded();
+    if (!ok || typeof window.Hands === 'undefined') {
+      setARStatus('⚠️ 手势AI加载失败（可用鼠标/触屏）', true);
+      return;
+    }
+    try {
+      mpHands = new window.Hands({
+        locateFile: (file) => `${mpBaseUrl}/${file}`
+      });
+      mpHands.setOptions({
+        maxNumHands: 2,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.62,
+        minTrackingConfidence: 0.58
+      });
+      mpHands.onResults(onHandResults);
+      mpReady = true;
+    } catch (err) {
+      setARStatus('⚠️ 手势AI初始化失败（可用鼠标/触屏）', true);
+    }
+  }
+
+  function mapLandmarkToScreen(lm) {
+    const vw = video.videoWidth || 1280;
+    const vh = video.videoHeight || 720;
+    const scale = Math.max(W / vw, H / vh);
+    const rw = vw * scale;
+    const rh = vh * scale;
+    const ox = (rw - W) / 2;
+    const oy = (rh - H) / 2;
+
+    const px = lm.x * rw - ox;
+    const py = lm.y * rh - oy;
+    return { x: W - px, y: py };
+  }
+
+  function onHandResults(results) {
+    mpBusy = false;
+    if (!state.camStream || !state.running) return;
+    setARStatus('✋ 护脸模糊已开启 · 手部高清追踪中');
+
+    state.detectedHands = [];
+    const landmarksList = results.multiHandLandmarks || [];
+    const minSwipeMap = [0, 30, 20, 12, 7, 3.5];
+    const minSwipeDist = minSwipeMap[config.sensitivity] || 12;
+
+    for (let i = 0; i < 2; i++) {
+      if (i < landmarksList.length) {
+        const lms = landmarksList[i];
+        const screenPts = lms.map(mapLandmarkToScreen);
+        const tip = screenPts[8];
+        const mid = screenPts[12];
+        const palm = screenPts[9];
+        const prev = state.handPrev[i];
+
+        let slashing = false;
+        if (prev) {
+          const tipDist = Math.hypot(tip.x - prev.tipX, tip.y - prev.tipY);
+          const midDist = Math.hypot(mid.x - prev.midX, mid.y - prev.midY);
+          const palmDist = Math.hypot(palm.x - prev.palmX, palm.y - prev.palmY);
+
+          if (Math.max(tipDist, midDist, palmDist) >= minSwipeDist) {
+            slashing = true;
+            const lead = tipDist >= midDist ? tip : mid;
+            addTrailPoint(state.handTrails[i], lead.x, lead.y, true);
+
+            if (state.phase === 'FLYING') {
+              checkSegmentHit(prev.tipX, prev.tipY, tip.x, tip.y) ||
+              checkSegmentHit(prev.midX, prev.midY, mid.x, mid.y) ||
+              checkSegmentHit(prev.palmX, prev.palmY, palm.x, palm.y);
+            }
+          }
+        }
+        state.handPrev[i] = {
+          tipX: tip.x, tipY: tip.y,
+          midX: mid.x, midY: mid.y,
+          palmX: palm.x, palmY: palm.y
+        };
+        state.detectedHands.push({ points: screenPts, tip, mid, palm, slashing });
+      } else {
+        state.handPrev[i] = null;
+      }
+    }
+  }
+
+  async function processHandFrame() {
+    if (!state.camStream || !mpHands || !mpReady || mpBusy || video.readyState < 2) return;
+    mpBusy = true;
+    try {
+      await mpHands.send({ image: video });
+    } catch (e) {
+      mpBusy = false;
+    }
+  }
+
+  async function startCamera() {
+    const btn = document.getElementById('toggleCamBtn');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      btn.textContent = '📷 浏览器不支持';
+      return false;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+      state.camStream = stream;
+      video.srcObject = stream;
+      video.style.display = 'block';
+      await video.play();
+      btn.textContent = '📷 AR: 开';
+      initMediaPipeHands();
+      return true;
+    } catch (err) {
+      video.style.display = 'none';
+      state.camStream = null;
+      btn.textContent = '📷 AR: 无权限';
+      setARStatus('', false);
+      return false;
+    }
+  }
+
+  function stopCamera() {
+    if (state.camStream) {
+      state.camStream.getTracks().forEach(t => t.stop());
+      state.camStream = null;
+    }
+    video.srcObject = null;
+    video.style.display = 'none';
+    state.detectedHands = [];
+    state.handPrev = [null, null];
+    document.getElementById('toggleCamBtn').textContent = '📷 AR: 关';
+    setARStatus('', false);
+  }
+
+  /**
+   * ==========================================
+   * 8. 全方向碰撞检测（横切、竖切、斜切）
+   * ==========================================
+   */
+  function addTrailPoint(trailArr, x, y, fromAR = false) {
+    const last = trailArr[trailArr.length - 1];
+    if (last) {
+      const dist = Math.hypot(x - last.x, y - last.y);
+      if (dist < 3) return;
+      if (dist > 40 && Date.now() - state.lastSwipeSound > 160) {
+        sfx.playSwipe();
+        state.lastSwipeSound = Date.now();
+      }
+    }
+    trailArr.push({ x, y, life: 1.0, fromAR });
+    if (trailArr.length > 16) trailArr.shift();
+  }
+
+  function segmentIntersectsTarget(x1, y1, x2, y2, obj) {
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    const steps = Math.max(1, Math.ceil(dist / 12));
+    const pad = 16;
+    const halfW = (obj.boxW || obj.r * 2) / 2 + pad;
+    const halfH = Math.max(obj.r, (obj.boxH || obj.r * 2) / 2) + pad;
+
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const px = x1 + (x2 - x1) * t;
+      const py = y1 + (y2 - y1) * t;
+      const dx = px - obj.x;
+      const dy = py - obj.y;
+      if (dx * dx + dy * dy <= (obj.r + pad) * (obj.r + pad) ||
+          (Math.abs(dx) <= halfW && Math.abs(dy) <= halfH)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function checkSegmentHit(x1, y1, x2, y2) {
+    if (!state.running || state.phase !== 'FLYING') return false;
+    const slashAngle = (x1 === x2 && y1 === y2) ? 0 : Math.atan2(y2 - y1, x2 - x1);
+
+    for (let b of state.bombs) {
+      if (b.sliced || b.spawnGuard > 0) continue;
+      if (segmentIntersectsTarget(x1, y1, x2, y2, b)) {
+        sliceBomb(b, slashAngle);
+        return true;
+      }
+    }
+
+    for (let m of state.melons) {
+      if (m.sliced || m.spawnGuard > 0) continue;
+      if (segmentIntersectsTarget(x1, y1, x2, y2, m)) {
+        sliceMelon(m, slashAngle);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    sfx.init();
+    state.isPointerDown = true;
+    state.lastPointer = { x: e.clientX, y: e.clientY };
+    addTrailPoint(state.mouseTrail, e.clientX, e.clientY, false);
+    checkSegmentHit(e.clientX, e.clientY, e.clientX, e.clientY);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!state.isPointerDown) return;
+    const prev = state.lastPointer || { x: e.clientX, y: e.clientY };
+    addTrailPoint(state.mouseTrail, e.clientX, e.clientY, false);
+    checkSegmentHit(prev.x, prev.y, e.clientX, e.clientY);
+    state.lastPointer = { x: e.clientX, y: e.clientY };
+  });
+
+  window.addEventListener('pointerup', () => {
+    state.isPointerDown = false;
+    state.lastPointer = null;
+  });
+
+  /**
+   * ==========================================
+   * 9. 游戏流程控制（平稳上升 + 空中定格）
+   * ==========================================
+   */
+  function shuffle(arr) {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function setHintText(txt) {
+    if (state.lastHintText !== txt) {
+      state.lastHintText = txt;
+      document.getElementById('qHint').textContent = txt;
+    }
+  }
+
+  async function startGame() {
+    sfx.init();
+    document.getElementById('startScreen').style.display = 'none';
+    document.getElementById('endScreen').style.display = 'none';
+    document.getElementById('hud').style.display = 'flex';
+    document.getElementById('question-banner').style.display = 'block';
+    document.getElementById('ar-settings').style.display = 'none';
+
+    if (config.useAR) {
+      startCamera();
+    } else {
+      stopCamera();
+    }
+
+    let pool = QUESTION_BANK;
+    if (config.topic !== 'all') {
+      pool = QUESTION_BANK.filter(q => q.type === config.topic);
+    }
+    const count = Math.min(config.qCount, pool.length);
+    const selected = shuffle(pool).slice(0, count);
+
+    state.running = true;
+    state.score = 0;
+    state.combo = 0;
+    state.maxCombo = 0;
+    state.lives = 3;
+    state.bombHits = 0;
+    state.correctCount = 0;
+    state.totalAnswered = 0;
+    state.questions = selected;
+    state.qIndex = 0;
+    state.mistakes = [];
+    state.melons = [];
+    state.bombs = [];
+    state.halves = [];
+    state.slashFlashes = [];
+    state.particles = [];
+    state.floatTexts = [];
+    state.mouseTrail = [];
+    state.handTrails = [[], []];
+    state.handPrev = [null, null];
+    state.shakeTimer = 0;
+    state.lastFrameTime = performance.now();
+    state.lastHintText = '';
+
+    updateHUD();
+    loadNextQuestion();
+    requestAnimationFrame(loop);
+  }
+
+  function loadNextQuestion() {
+    if (state.qIndex >= state.questions.length || state.lives <= 0) {
+      endGame(false);
+      return;
+    }
+
+    const q = state.questions[state.qIndex];
+    state.currentQ = q;
+    state.phase = 'PRE_LAUNCH';
+    state.phaseTimer = 0.65;
+    state.melons = [];
+    state.bombs = [];
+
+    document.getElementById('qCategory').textContent = q.tag;
+    document.getElementById('qText').textContent = q.q;
+    setHintText('请先看题目，西瓜即将平稳升起并定格…');
+    document.getElementById('feedback-toast').style.display = 'none';
+    updateHUD();
+  }
+
+  function launchMelons() {
+    const q = state.currentQ;
+    state.phase = 'FLYING';
+    state.melons = [];
+    state.bombs = [];
+    sfx.playThrow();
+
+    const indexedOpts = q.options.map((text, idx) => ({
+      text,
+      isCorrect: idx === q.answer
+    }));
+    const shuffledOpts = shuffle(indexedOpts);
+    const isGoldenRound = Math.random() < 0.22;
+
+    const riseGrav = config.speed === 'fast' ? 0.34 : 0.24;
+    const r = Math.max(50, Math.min(68, W * 0.062));
+    const spawnBomb = config.bombMode !== 'off' && (state.qIndex >= 1 && Math.random() < 0.65);
+
+    if (spawnBomb) {
+      const layout4 = shuffle([
+        { x: 0.16, y: 0.47 },
+        { x: 0.39, y: 0.65 },
+        { x: 0.61, y: 0.47 },
+        { x: 0.84, y: 0.65 }
+      ]);
+
+      shuffledOpts.forEach((opt, i) => {
+        const pos = layout4[i];
+        const startX = W * pos.x;
+        const startY = H + r + 30;
+        const targetY = H * pos.y;
+        const vy = -Math.sqrt(2 * riseGrav * (startY - targetY));
+
+        state.melons.push({
+          x: startX, y: startY,
+          vx: 0, vy, grav: riseGrav, r,
+          targetY,
+          hoverState: 'RISING',
+          freezeRemaining: config.freezeSeconds,
+          boxW: r * 2, boxH: 54,
+          rot: 0, vRot: 0,
+          text: opt.text,
+          isCorrect: opt.isCorrect,
+          golden: isGoldenRound && opt.isCorrect,
+          sliced: false,
+          spawnGuard: 0.22
+        });
+      });
+
+      const bPos = layout4[3];
+      const br = Math.max(40, Math.min(52, W * 0.048));
+      const bStartX = W * bPos.x;
+      const bStartY = H + br + 30;
+      const bTargetY = H * bPos.y;
+      const bVy = -Math.sqrt(2 * riseGrav * (bStartY - bTargetY));
+
+      state.bombs.push({
+        x: bStartX, y: bStartY,
+        vx: 0, vy: bVy, grav: riseGrav, r: br,
+        targetY: bTargetY,
+        hoverState: 'RISING',
+        freezeRemaining: config.freezeSeconds,
+        boxW: br * 2, boxH: br * 2,
+        rot: 0, vRot: 0,
+        sliced: false,
+        spawnGuard: 0.25
+      });
+    } else {
+      const layout3 = [
+        { x: 0.19, y: 0.56 },
+        { x: 0.50, y: 0.48 },
+        { x: 0.81, y: 0.56 }
+      ];
+
+      shuffledOpts.forEach((opt, i) => {
+        const pos = layout3[i];
+        const startX = W * pos.x;
+        const startY = H + r + 30;
+        const targetY = H * pos.y;
+        const vy = -Math.sqrt(2 * riseGrav * (startY - targetY));
+
+        state.melons.push({
+          x: startX, y: startY,
+          vx: 0, vy, grav: riseGrav, r,
+          targetY,
+          hoverState: 'RISING',
+          freezeRemaining: config.freezeSeconds,
+          boxW: r * 2, boxH: 54,
+          rot: 0, vRot: 0,
+          text: opt.text,
+          isCorrect: opt.isCorrect,
+          golden: isGoldenRound && opt.isCorrect,
+          sliced: false,
+          spawnGuard: 0.22
+        });
+      });
+    }
+  }
+
+  function sliceBomb(bomb, slashAngle) {
+    bomb.sliced = true;
+    state.bombHits++;
+    state.combo = 0;
+    state.shakeTimer = 0.32;
+    sfx.playExplosion();
+
+    state.slashFlashes.push({ x: bomb.x, y: bomb.y, angle: slashAngle, len: bomb.r * 3.2, life: 1.0, color: '#ff595e' });
+    spawnSplash(bomb.x, bomb.y, '#ff595e', 26);
+    spawnSplash(bomb.x, bomb.y, '#ffca3a', 22);
+    spawnSplash(bomb.x, bomb.y, '#444444', 16);
+
+    if (config.bombMode === 'instant') {
+      state.lives = 0;
+      state.score = Math.max(0, state.score - 10);
+      addFloatText(bomb.x, bomb.y - 20, '💥 切到炸弹！直接出局！', '#ff4d4d', 32);
+      state.phase = 'ROUND_END';
+      state.phaseTimer = 0.9;
+      releaseAllItems();
+    } else {
+      state.lives = Math.max(0, state.lives - 1);
+      state.score = Math.max(0, state.score - 10);
+      addFloatText(bomb.x, bomb.y - 20, '💣 轰！-1❤️ -10分', '#ff595e', 30);
+
+      if (state.lives <= 0) {
+        state.phase = 'ROUND_END';
+        state.phaseTimer = 0.9;
+        releaseAllItems();
+      }
+    }
+    updateHUD();
+  }
+
+  function releaseAllItems() {
+    state.melons.forEach(m => {
+      if (!m.sliced) { m.hoverState = 'FALLING'; m.vy = Math.max(m.vy, 3); m.grav = 0.42; }
+    });
+    state.bombs.forEach(b => {
+      if (!b.sliced) { b.hoverState = 'FALLING'; b.vy = Math.max(b.vy, 3); b.grav = 0.42; }
+    });
+  }
+
+  function sliceMelon(melon, slashAngle = 0) {
+    melon.sliced = true;
+    state.phase = 'ROUND_END';
+    state.totalAnswered++;
+
+    state.slashFlashes.push({
+      x: melon.x,
+      y: melon.y,
+      angle: slashAngle,
+      len: melon.r * 3.2,
+      life: 1.0,
+      color: melon.golden ? '#ffd166' : '#ffffff'
+    });
+
+    const nx = -Math.sin(slashAngle);
+    const ny = Math.cos(slashAngle);
+
+    for (let dir of [-1, 1]) {
+      state.halves.push({
+        x: melon.x + nx * dir * 8,
+        y: melon.y + ny * dir * 8,
+        vx: nx * dir * 4.2,
+        vy: ny * dir * 4.2 - 1.5,
+        grav: 0.34,
+        r: melon.r,
+        sliceAngle: slashAngle,
+        rot: 0,
+        vRot: dir * 0.065,
+        side: dir,
+        golden: melon.golden,
+        alpha: 1
+      });
+    }
+
+    releaseAllItems();
+
+    const ptsPerQ = Math.round(100 / state.questions.length);
+
+    if (melon.isCorrect) {
+      state.correctCount++;
+      state.combo++;
+      if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+
+      const bonus = melon.golden ? 2 : 0;
+      const before = state.score;
+      state.score = Math.min(100, state.score + ptsPerQ + bonus);
+      const actualGain = state.score - before;
+
+      sfx.playCorrect(state.combo);
+      spawnSplash(melon.x, melon.y, melon.golden ? '#ffd166' : '#ff4d5a', 28);
+
+      const comboText = state.combo >= 2 ? `🔥${state.combo}连击 ` : '';
+      const label = melon.golden
+        ? `🌟 金西瓜 ${comboText}+${actualGain}分`
+        : `✅ ${comboText}+${actualGain}分`;
+      addFloatText(melon.x, melon.y - 24, label, melon.golden ? '#ffd166' : '#70e000', 28);
+
+      state.phaseTimer = 0.85;
+    } else {
+      state.combo = 0;
+      state.lives = Math.max(0, state.lives - 1);
+      sfx.playWrong();
+      spawnSplash(melon.x, melon.y, '#7b2cbf', 22);
+      addFloatText(melon.x, melon.y - 24, '❌ 切错啦！-1❤️', '#ff595e', 28);
+
+      state.mistakes.push({
+        q: state.currentQ.q,
+        correct: state.currentQ.options[state.currentQ.answer],
+        chosen: melon.text,
+        exp: state.currentQ.exp
+      });
+
+      const toast = document.getElementById('feedback-toast');
+      document.getElementById('toastTitle').textContent = `正确答案是：【${state.currentQ.options[state.currentQ.answer]}】`;
+      document.getElementById('toastDesc').textContent = state.currentQ.exp;
+      toast.style.display = 'block';
+
+      state.phaseTimer = 2.3;
+    }
+
+    updateHUD();
+    state.qIndex++;
+  }
+
+  function updateHUD() {
+    document.getElementById('scoreDisplay').textContent = `${state.score} / 100`;
+    document.getElementById('progressDisplay').textContent = `${Math.min(state.qIndex + 1, state.questions.length)} / ${state.questions.length}`;
+
+    const comboEl = document.getElementById('comboBadge');
+    if (state.combo >= 2) {
+      comboEl.style.display = 'inline-block';
+      comboEl.textContent = `🔥 连击 x${state.combo}!`;
+    } else {
+      comboEl.style.display = 'none';
+    }
+
+    let hearts = '';
+    for (let i = 0; i < 3; i++) {
+      hearts += i < state.lives ? '❤️' : '🖤';
+    }
+    document.getElementById('heartsDisplay').textContent = hearts;
+  }
+
+  function endGame(manualQuit) {
+    state.running = false;
+    document.getElementById('hud').style.display = 'none';
+    document.getElementById('question-banner').style.display = 'none';
+    document.getElementById('feedback-toast').style.display = 'none';
+    document.getElementById('ar-settings').style.display = 'none';
+
+    if (manualQuit) {
+      stopCamera();
+      document.getElementById('startScreen').style.display = 'flex';
+      return;
+    }
+
+    const prevBest = getBestScore();
+    if (state.score > prevBest) {
+      saveBestScore(state.score);
+      document.getElementById('highScoreText').textContent = state.score;
+    }
+
+    const endScreen = document.getElementById('endScreen');
+    endScreen.style.display = 'flex';
+
+    const won = state.lives > 0;
+    document.getElementById('endTitle').textContent = won ? '🏆 恭喜通关！汉语大侠！' : '💥 闯关结束，再接再厉！';
+    document.getElementById('endSubtitle').textContent = won
+      ? '第18课《我们爬上长城来了》复习达成！快复制战绩分享吧！'
+      : '查看下面的错题本复习一下，再来挑战满分100分！';
+
+    document.getElementById('finalScore').textContent = `${state.score}/100`;
+    document.getElementById('finalMaxCombo').textContent = state.maxCombo;
+    document.getElementById('finalBombs').textContent = state.bombHits;
+    const acc = state.totalAnswered > 0 ? Math.round((state.correctCount / state.totalAnswered) * 100) : 0;
+    document.getElementById('finalAcc').textContent = `${acc}%`;
+
+    document.getElementById('copyResultBtn').textContent = '📋 一键复制战绩';
+
+    const mBox = document.getElementById('mistakeContainer');
+    const mList = document.getElementById('mistakeList');
+    if (state.mistakes.length > 0) {
+      mBox.style.display = 'block';
+      mList.innerHTML = state.mistakes.map(m => `
+        <div class="mistake-item">
+          <div style="font-weight:700;color:#fff;">❓ ${m.q}</div>
+          <div style="color:#ff8585;">你的选择：${m.chosen} &nbsp;|&nbsp; <span style="color:#70e000;">正确答案：${m.correct}</span></div>
+          <div style="color:#ccc;font-size:12px;margin-top:2px;">💡 ${m.exp}</div>
+        </div>
+      `).join('');
+    } else {
+      mBox.style.display = 'none';
+    }
+  }
+
+  /**
+   * ==========================================
+   * 10. 视觉绘制（清晰手部抠像 + 静止定格西瓜与炸弹）
+   * ==========================================
+   */
+  function drawUnblurredHandsVideo() {
+    if (!state.camStream || video.readyState < 2 || state.detectedHands.length === 0) return;
+
+    const vw = video.videoWidth || 1280;
+    const vh = video.videoHeight || 720;
+    const scale = Math.max(W / vw, H / vh);
+    const rw = vw * scale;
+    const rh = vh * scale;
+    const ox = (rw - W) / 2;
+    const oy = (rh - H) / 2;
+
+    ctx.save();
+    ctx.beginPath();
+    for (const hand of state.detectedHands) {
+      const pts = hand.points;
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        const rad = (i === 0 || i === 5 || i === 9 || i === 13 || i === 17) ? 42 : 28;
+        ctx.moveTo(p.x + rad, p.y);
+        ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+      }
+    }
+    ctx.clip();
+    ctx.translate(W, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, -ox, -oy, rw, rh);
+    ctx.restore();
+  }
+
+  function spawnSplash(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 2 + Math.random() * 8.5;
+      state.particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 2,
+        grav: 0.25,
+        size: 4 + Math.random() * 7,
+        color,
+        life: 1.0
+      });
+    }
+  }
+
+  function addFloatText(x, y, text, color, size = 26) {
+    state.floatTexts.push({ x, y, vy: -1.8, text, color, size, life: 1.0 });
+  }
+
+  function drawBomb(b) {
+    ctx.save();
+    ctx.translate(b.x, b.y);
+
+    ctx.shadowColor = 'rgba(255, 65, 65, 0.55)';
+    ctx.shadowBlur = 16;
+
+    ctx.fillStyle = '#555';
+    ctx.fillRect(-8, -b.r - 8, 16, 12);
+    ctx.beginPath();
+    ctx.moveTo(0, -b.r - 8);
+    ctx.quadraticCurveTo(12, -b.r - 22, 22, -b.r - 16);
+    ctx.strokeStyle = '#d4a373';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    const glow = 0.5 + 0.5 * Math.sin(Date.now() * 0.004);
+    ctx.beginPath();
+    ctx.arc(22, -b.r - 16, 5.5 + glow * 1.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#ff9f1c';
+    ctx.fill();
+
+    const grad = ctx.createRadialGradient(-b.r * 0.3, -b.r * 0.3, b.r * 0.1, 0, 0, b.r);
+    grad.addColorStop(0, '#595968');
+    grad.addColorStop(0.55, '#252530');
+    grad.addColorStop(1, '#0d0d14');
+
+    ctx.beginPath();
+    ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#e63946';
+    ctx.stroke();
+
+    ctx.shadowBlur = 0;
+    ctx.beginPath();
+    ctx.ellipse(-b.r * 0.32, -b.r * 0.32, b.r * 0.2, b.r * 0.1, -0.6, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.26)';
+    ctx.fill();
+
+    ctx.font = `900 ${Math.round(b.r * 0.42)}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ff7575';
+    ctx.fillText('💣 别切', 0, 2);
+
+    ctx.restore();
+  }
+
+  function drawWatermelon(m) {
+    ctx.save();
+    ctx.translate(m.x, m.y);
+
+    ctx.shadowColor = 'rgba(0,0,0,0.42)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetY = 5;
+
+    const grad = ctx.createRadialGradient(-m.r * 0.3, -m.r * 0.3, m.r * 0.1, 0, 0, m.r);
+    if (m.golden) {
+      grad.addColorStop(0, '#fff3b0');
+      grad.addColorStop(0.6, '#ffd166');
+      grad.addColorStop(1, '#e09f3e');
+    } else {
+      grad.addColorStop(0, '#52b788');
+      grad.addColorStop(0.6, '#2d6a4f');
+      grad.addColorStop(1, '#1b4332');
+    }
+
+    ctx.beginPath();
+    ctx.arc(0, 0, m.r, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, m.r, 0, Math.PI * 2);
+    ctx.clip();
+
+    ctx.strokeStyle = m.golden ? 'rgba(180,100,0,0.35)' : 'rgba(10,35,20,0.45)';
+    ctx.lineWidth = m.r * 0.14;
+    for (let offset of [-0.55, 0, 0.55]) {
+      ctx.beginPath();
+      ctx.arc(m.r * offset * 1.4, 0, m.r * 1.05, -Math.PI * 0.45, Math.PI * 0.45);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.ellipse(-m.r * 0.32, -m.r * 0.35, m.r * 0.22, m.r * 0.11, -0.6, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fill();
+
+    drawSingleLineLabel(m);
+    ctx.restore();
+  }
+
+  function drawSingleLineLabel(m) {
+    const text = m.text;
+    let fontSize = text.length <= 4 ? 32 : (text.length <= 8 ? 27 : 23);
+
+    const maxBoxW = Math.min(W * 0.28, 390);
+    const padX = 26;
+
+    ctx.font = `900 ${fontSize}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+    let textW = ctx.measureText(text).width;
+
+    while (textW + padX > maxBoxW && fontSize > 14) {
+      fontSize -= 1;
+      ctx.font = `900 ${fontSize}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+      textW = ctx.measureText(text).width;
+    }
+
+    const boxW = Math.max(m.r * 1.45, textW + padX);
+    const boxH = fontSize * 1.45 + 12;
+
+    m.boxW = boxW;
+    m.boxH = boxH;
+
+    ctx.fillStyle = m.golden ? 'rgba(255, 250, 215, 0.98)' : 'rgba(255, 249, 236, 0.97)';
+    ctx.strokeStyle = m.golden ? '#f77f00' : '#d62828';
+    ctx.lineWidth = 3.5;
+
+    roundRect(ctx, -boxW / 2, -boxH / 2, boxW, boxH, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#151522';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 0, 1);
+  }
+
+  function roundRect(ctx, x, y, w, h, radius) {
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+  }
+
+  function drawMelonHalf(h) {
+    ctx.save();
+    ctx.globalAlpha = h.alpha;
+    ctx.translate(h.x, h.y);
+    ctx.rotate(h.sliceAngle + h.rot);
+
+    const startA = h.side === -1 ? Math.PI : 0;
+    const endA = h.side === -1 ? Math.PI * 2 : Math.PI;
+
+    ctx.beginPath();
+    ctx.arc(0, 0, h.r, startA, endA);
+    ctx.closePath();
+    ctx.fillStyle = h.golden ? '#ffd166' : '#2d6a4f';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, h.r * 0.84, startA, endA);
+    ctx.closePath();
+    ctx.fillStyle = h.golden ? '#ffe566' : '#e63946';
+    ctx.fill();
+
+    ctx.fillStyle = '#1d1e2c';
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.ellipse(i * h.r * 0.2, h.side * h.r * 0.38, 4, 2.2, 0.3 * h.side, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  const HAND_BONES = [
+    [0,1],[1,2],[2,3],[3,4],
+    [0,5],[5,6],[6,7],[7,8],
+    [5,9],[9,10],[10,11],[11,12],
+    [9,13],[13,14],[14,15],[15,16],
+    [13,17],[17,18],[18,19],[19,20],[0,17]
+  ];
+
+  function drawDetectedHands() {
+    for (const hand of state.detectedHands) {
+      const pts = hand.points;
+      ctx.save();
+      ctx.strokeStyle = hand.slashing ? 'rgba(0, 245, 212, 0.9)' : 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = hand.slashing ? 3.5 : 2;
+      for (const [a, b] of HAND_BONES) {
+        ctx.beginPath();
+        ctx.moveTo(pts[a].x, pts[a].y);
+        ctx.lineTo(pts[b].x, pts[b].y);
+        ctx.stroke();
+      }
+
+      for (const tipPt of [hand.tip, hand.mid]) {
+        ctx.beginPath();
+        ctx.arc(tipPt.x, tipPt.y, hand.slashing ? 12 : 7, 0, Math.PI * 2);
+        ctx.fillStyle = hand.slashing ? 'rgba(0, 245, 212, 0.92)' : 'rgba(255, 255, 255, 0.72)';
+        ctx.shadowColor = hand.slashing ? '#00f5d4' : '#fff';
+        ctx.shadowBlur = hand.slashing ? 18 : 6;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawTrail(trailArr, dtScale) {
+    if (trailArr.length > 1) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let i = 1; i < trailArr.length; i++) {
+        const p1 = trailArr[i - 1];
+        const p2 = trailArr[i];
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.strokeStyle = p2.fromAR
+          ? `rgba(0, 245, 212, ${p2.life})`
+          : `rgba(255, 230, 128, ${p2.life})`;
+        ctx.lineWidth = Math.max(2, (i / trailArr.length) * 15);
+        ctx.shadowColor = p2.fromAR ? '#00f5d4' : '#ffd166';
+        ctx.shadowBlur = 12;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    for (let i = trailArr.length - 1; i >= 0; i--) {
+      trailArr[i].life -= 0.095 * dtScale;
+      if (trailArr[i].life <= 0) trailArr.splice(i, 1);
+    }
+  }
+
+  /**
+   * ==========================================
+   * 11. 主游戏循环（高精度 dt 物理与定格控制）
+   * ==========================================
+   */
+  function updateHoverEntity(obj, dtSec, dtScale) {
+    if (obj.spawnGuard > 0) obj.spawnGuard = Math.max(0, obj.spawnGuard - dtSec);
+
+    if (obj.hoverState === 'RISING') {
+      obj.y += obj.vy * dtScale;
+      obj.vy += obj.grav * dtScale;
+      if (obj.vy >= 0 || obj.y <= obj.targetY) {
+        obj.y = obj.targetY;
+        obj.vy = 0;
+        obj.hoverState = 'FROZEN';
+      }
+    } else if (obj.hoverState === 'FROZEN') {
+      if (obj.freezeRemaining !== Infinity) {
+        obj.freezeRemaining -= dtSec;
+        if (obj.freezeRemaining <= 0) {
+          obj.hoverState = 'FALLING';
+          obj.vy = 0.6;
+        }
+      }
+    } else {
+      obj.y += obj.vy * dtScale;
+      obj.vy += obj.grav * dtScale;
+    }
+  }
+
+  function loop(now) {
+    if (!state.running) return;
+    if (!now) now = performance.now();
+    const dtSec = Math.min(0.05, Math.max(0.001, (now - state.lastFrameTime) / 1000));
+    state.lastFrameTime = now;
+    const dtScale = dtSec * 60;
+
+    ctx.clearRect(0, 0, W, H);
+
+    if (state.camStream) {
+      processHandFrame();
+      drawUnblurredHandsVideo();
+    }
+
+    ctx.save();
+    if (state.shakeTimer > 0) {
+      state.shakeTimer = Math.max(0, state.shakeTimer - dtSec);
+      const mag = state.shakeTimer * 35;
+      ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+    }
+
+    if (state.phase === 'PRE_LAUNCH') {
+      state.phaseTimer -= dtSec;
+      if (state.phaseTimer <= 0) launchMelons();
+    } else if (state.phase === 'ROUND_END') {
+      state.phaseTimer -= dtSec;
+      if (state.phaseTimer <= 0) loadNextQuestion();
+    }
+
+    for (let b of state.bombs) {
+      if (b.sliced) continue;
+      updateHoverEntity(b, dtSec, dtScale);
+      if (b.y < H + b.r + 90) drawBomb(b);
+    }
+
+    let activeMelons = 0;
+    let maxFreezeLeft = -1;
+    let anyFrozen = false;
+
+    for (let m of state.melons) {
+      if (m.sliced) continue;
+      updateHoverEntity(m, dtSec, dtScale);
+
+      if (m.hoverState === 'FROZEN') {
+        anyFrozen = true;
+        if (m.freezeRemaining === Infinity) maxFreezeLeft = Infinity;
+        else if (maxFreezeLeft !== Infinity) maxFreezeLeft = Math.max(maxFreezeLeft, m.freezeRemaining);
+      }
+
+      drawWatermelon(m);
+      if (m.y < H + m.r + 70) activeMelons++;
+    }
+
+    if (state.phase === 'FLYING') {
+      const bombWarn = state.bombs.some(b => !b.sliced) ? '（避开💣炸弹！）' : '';
+      if (anyFrozen) {
+        if (maxFreezeLeft === Infinity) {
+          setHintText(`🧊 西瓜已永久定格 · 看准横切或竖切${bombWarn}`);
+        } else {
+          setHintText(`⏳ 空中定格中（剩余 ${Math.ceil(maxFreezeLeft)} 秒）· 看准再切${bombWarn}`);
+        }
+      } else {
+        setHintText(`🍉 西瓜移动中 · 横切/竖切正确答案${bombWarn}`);
+      }
+    }
+
+    if (state.phase === 'FLYING' && activeMelons === 0) {
+      state.combo = 0;
+      updateHUD();
+      addFloatText(W / 2, H * 0.45, '🍉 超时未切，再来一次！', '#ffd166', 28);
+      launchMelons();
+    }
+
+    for (let i = state.halves.length - 1; i >= 0; i--) {
+      const h = state.halves[i];
+      h.x += h.vx * dtScale;
+      h.y += h.vy * dtScale;
+      h.vy += h.grav * dtScale;
+      h.rot += h.vRot * dtScale;
+      h.alpha -= 0.015 * dtScale;
+      drawMelonHalf(h);
+      if (h.alpha <= 0 || h.y > H + 120) state.halves.splice(i, 1);
+    }
+
+    for (let i = state.slashFlashes.length - 1; i >= 0; i--) {
+      const sf = state.slashFlashes[i];
+      sf.life -= 0.08 * dtScale;
+      if (sf.life <= 0) { state.slashFlashes.splice(i, 1); continue; }
+      ctx.save();
+      ctx.translate(sf.x, sf.y);
+      ctx.rotate(sf.angle);
+      ctx.globalAlpha = sf.life;
+      ctx.strokeStyle = sf.color;
+      ctx.lineWidth = 6 * sf.life;
+      ctx.shadowColor = sf.color;
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.moveTo(-sf.len / 2, 0);
+      ctx.lineTo(sf.len / 2, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.x += p.vx * dtScale;
+      p.y += p.vy * dtScale;
+      p.vy += p.grav * dtScale;
+      p.life -= 0.025 * dtScale;
+      if (p.life <= 0) { state.particles.splice(i, 1); continue; }
+      ctx.save();
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    drawDetectedHands();
+    drawTrail(state.handTrails[0], dtScale);
+    drawTrail(state.handTrails[1], dtScale);
+    drawTrail(state.mouseTrail, dtScale);
+
+    for (let i = state.floatTexts.length - 1; i >= 0; i--) {
+      const ft = state.floatTexts[i];
+      ft.y += ft.vy * dtScale;
+      ft.life -= 0.018 * dtScale;
+      if (ft.life <= 0) { state.floatTexts.splice(i, 1); continue; }
+      ctx.save();
+      ctx.globalAlpha = ft.life;
+      ctx.font = `900 ${ft.size}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+
+    ctx.restore();
+    requestAnimationFrame(loop);
+  }
+})();
+</script>
+</body>
+</html>
